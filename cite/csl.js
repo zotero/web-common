@@ -70,9 +70,10 @@ const fetchAndParseIndependentStyle = async (styleName, baseUrl) => {
 	const { styleXml: parentStyleXml, styleProps: parentStyleProps } = (styleProps.parentStyleName ?
 		await fetchAndParseStyle(styleProps.parentStyleName, baseUrl) : {});
 
+	// Rendering properties come from the parent; identity and locale stay the dependent style's own
 	return { styleName, styleXml, parentStyleXml, styleProps: {
 		...styleProps,
-		...omit((parentStyleProps || {}), ['parentStyleName', 'defaultLocale']),
+		...omit((parentStyleProps || {}), ['citationStyleName', 'parentStyleName', 'defaultLocale', 'title', 'titleShort']),
 	}};
 }
 
