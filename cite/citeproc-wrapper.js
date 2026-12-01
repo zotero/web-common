@@ -25,9 +25,18 @@ class Fetcher {
 	}
 }
 
+// citeproc-js keeps only the first two subtags of a locale and uses `sr-RS` as the base locale for
+// Serbian, but CSL locales for Serbian exist only with a script subtag (see zotero/zotero#5741)
+const CITEPROC_JS_LOCALE_ALIASES = {
+	'sr-CYRL': 'sr-Cyrl-RS',
+	'sr-LATN': 'sr-Latn-RS',
+	'sr-RS': 'sr-Cyrl-RS',
+};
+
 // retrieveLocaleSync is used by citeproc-js to synchronously fetch locales. This function needs to
 // be bound with a correct value of localesPath before being passed to citeproc-js.
 const retrieveLocaleSync = (localesPath, lang) => {
+	lang = CITEPROC_JS_LOCALE_ALIASES[lang] ?? lang;
 	const url = `${localesPath}locales-${lang}.xml`;
 	if (lang in localeCache) {
 		return localeCache[lang];
@@ -65,8 +74,11 @@ const syncRequestAsText = url => {
 const toSubtags = locale => locale.toLowerCase().split('-');
 
 // Among supported locales with the same language subtag, prefers an exact match, then the most
-// script and region subtags in common, then the canonical `xx-XX` locale, then alphabetical order
-const pickBestLocale = (userLocales, supportedLocales, fallback = 'en-US') => {
+// script and region subtags in common, then, if none are in common, the language's primary dialect
+// (as listed in `primary-dialects` of CSL's locales.json), then the canonical `xx-XX` locale, then
+// alphabetical order. This matches Zotero desktop, e.g. `sr` resolves to `sr-Latn-RS` but `sr-RS`
+// to `sr-Cyrl-RS`.
+const pickBestLocale = (userLocales, supportedLocales, fallback = 'en-US', primaryDialects = {}) => {
 	if (!Array.isArray(userLocales)) {
 		userLocales = [userLocales];
 	}
@@ -86,7 +98,10 @@ const pickBestLocale = (userLocales, supportedLocales, fallback = 'en-US') => {
 		const countSharedSubtags = locale => toSubtags(locale).slice(1).filter(subtag => subtags.includes(subtag)).length;
 		const mostShared = Math.max(...candidates.map(countSharedSubtags));
 		const bestMatches = candidates.filter(locale => countSharedSubtags(locale) === mostShared).sort();
-		return bestMatches.find(locale => locale.toLowerCase() === `${language}-${language}`) ?? bestMatches[0];
+		const primaryDialect = mostShared === 0 ? primaryDialects[language] : null;
+		return bestMatches.find(locale => locale === primaryDialect)
+			?? bestMatches.find(locale => locale.toLowerCase() === `${language}-${language}`)
+			?? bestMatches[0];
 	}
 	return fallback;
 }
@@ -501,12 +516,13 @@ CiteprocWrapper.new = async(style, {
 	formatOptions = { linkAnchors: true },
 	lang = null,
 	localeOverride = null,
+	primaryDialects = {},
 	skipErrorChecking = false,
 	supportedLocales = ["en-US"],
 	useCiteprocJS = null,
 }) => {
 	const userLocales = lang ? lang : window ? (window.navigator.languages || window.navigator.userLanguage || window.navigator.language) : null;
-	lang = pickBestLocale(userLocales, supportedLocales);
+	lang = pickBestLocale(userLocales, supportedLocales, 'en-US', primaryDialects);
 	useCiteprocJS = useCiteprocJS === null ? !isWasmSupported : useCiteprocJS;
 
 	try {

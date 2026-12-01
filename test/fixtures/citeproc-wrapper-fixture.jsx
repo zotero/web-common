@@ -4,12 +4,16 @@ import CSL from 'citeproc';
 import { CiteprocWrapper } from '../../cite/citeproc-wrapper';
 import mlaStyle from './mla.xml';
 import localeEnUS from './locales-en-us.xml';
+import localeSrCyrlRS from './locales-sr-cyrl-rs.xml';
+import localeSrLatnRS from './locales-sr-latn-rs.xml';
 
 window.CSL = CSL;
 
 // Pre-seed locale cache so citeproc-js doesn't need sync XHR
 // (sync XHR interception via page.route() is unreliable in WebKit)
 CiteprocWrapper.setLocaleCache('en-US', localeEnUS);
+CiteprocWrapper.setLocaleCache('sr-Cyrl-RS', localeSrCyrlRS);
+CiteprocWrapper.setLocaleCache('sr-Latn-RS', localeSrLatnRS);
 
 const getBibliography = (wrapper, method) => {
 	if (method === 'batchedUpdates') {
@@ -22,10 +26,14 @@ const getBibliography = (wrapper, method) => {
 	return wrapper.makeBibliography();
 };
 
+const DEFAULT_SUPPORTED_LOCALES = ['en-US'];
+const NO_PRIMARY_DIALECTS = {};
+
 export const CiteprocWrapperFixture = ({ style = mlaStyle, format = 'html', skipErrorChecking = false,
 	items = [], mockBibliography = null, mockTaggedBibliography = null, method = 'makeBibliography',
-	calls = 1 }) => {
+	calls = 1, lang = null, supportedLocales = DEFAULT_SUPPORTED_LOCALES, primaryDialects = NO_PRIMARY_DIALECTS }) => {
 	const [result, setResult] = useState(null);
+	const [pickedLang, setPickedLang] = useState(null);
 	const [error, setError] = useState(null);
 
 	useEffect(() => {
@@ -36,8 +44,12 @@ export const CiteprocWrapperFixture = ({ style = mlaStyle, format = 'html', skip
 					skipErrorChecking,
 					useCiteprocJS: true,
 					format,
+					lang,
 					localesPath: '/locales/',
+					primaryDialects,
+					supportedLocales,
 				});
+				setPickedLang(wrapper.opts.lang);
 				wrapper.insertReferences(items);
 				if (mockBibliography) {
 					wrapper.driver.makeBibliography = () => wrapper.driver.sys.embedBibliographyEntry ?
@@ -52,12 +64,12 @@ export const CiteprocWrapperFixture = ({ style = mlaStyle, format = 'html', skip
 				setError(e.message);
 			}
 		})();
-	}, [calls, format, items, method, mockBibliography, mockTaggedBibliography, skipErrorChecking, style]);
+	}, [calls, format, items, lang, method, mockBibliography, mockTaggedBibliography, primaryDialects, skipErrorChecking, style, supportedLocales]);
 
 	return (
 		<div>
 			{error !== null && <div data-testid="error">{error}</div>}
-			{result !== null && <div data-testid="result" data-count={result.length}>{JSON.stringify(result)}</div>}
+			{result !== null && <div data-testid="result" data-count={result.length} data-lang={pickedLang}>{JSON.stringify(result)}</div>}
 			{error === null && result === null && <div data-testid="loading">Loading...</div>}
 		</div>
 	);

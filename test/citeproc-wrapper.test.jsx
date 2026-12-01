@@ -246,4 +246,56 @@ test.describe('pickBestLocale', () => {
 	test('returns the given fallback when no user locale is supported', () => {
 		expect(pickBestLocale(['xx', 'yy-YY'], supportedLocales, 'en-GB')).toBe('en-GB');
 	});
+
+	test.describe('with primary dialects', () => {
+		const primaryDialects = { de: 'de-DE', en: 'en-US', pt: 'pt-PT', sr: 'sr-Latn-RS', zh: 'zh-CN' };
+
+		const primaryDialectCases = [
+			['en', 'en-US', 'primary dialect for a bare language'],
+			['en-AU', 'en-US', 'primary dialect for an unsupported region'],
+			['sr', 'sr-Latn-RS', 'primary dialect rather than first alphabetically'],
+			['sr-RS', 'sr-Cyrl-RS', 'first alphabetically rather than primary dialect when a subtag is in common'],
+			['sr-Cyrl', 'sr-Cyrl-RS', 'matching script subtag rather than primary dialect'],
+			['en-GB', 'en-GB', 'exact match rather than primary dialect'],
+		];
+
+		for (const [userLocale, expected, reason] of primaryDialectCases) {
+			test(`${userLocale} -> ${expected}: ${reason}`, () => {
+				expect(pickBestLocale(userLocale, supportedLocales, 'en-US', primaryDialects)).toBe(expected);
+			});
+		}
+
+		test('canonical locale when the primary dialect is not supported', () => {
+			expect(pickBestLocale('fr', supportedLocales, 'en-US', { fr: 'fr-BE' })).toBe('fr-FR');
+		});
+	});
 });
+
+test('CiteprocWrapper.new picks the locale using the given primary dialects', async ({ mount }) => {
+	const component = await mount(
+		<CiteprocWrapperFixture
+			lang="en-AU"
+			supportedLocales={['en-GB', 'en-US']}
+			primaryDialects={{ en: 'en-US' }}
+			items={[{ id: 'a', type: 'book', title: 'Alpha', author: [{ family: 'Aa', given: 'A' }] }]}
+		/>
+	);
+
+	await expect(component.getByTestId('result')).toHaveAttribute('data-lang', 'en-US');
+});
+
+for (const [lang, month] of [['sr-Latn-RS', 'Mart'], ['sr-Cyrl-RS', 'Март']]) {
+	test(`citeproc-js renders with the ${lang} locale despite its two-subtag locale names`, async ({ mount }) => {
+		const component = await mount(
+			<CiteprocWrapperFixture
+				lang={lang}
+				supportedLocales={['en-US', 'sr-Cyrl-RS', 'sr-Latn-RS']}
+				items={[{ id: 'a', type: 'webpage', title: 'Alpha', issued: { 'date-parts': [[2020, 3, 15]] } }]}
+			/>
+		);
+
+		const result = component.getByTestId('result');
+		await expect(result).toHaveAttribute('data-lang', lang);
+		await expect(result).toContainText(`15. ${month} 2020`);
+	});
+}
