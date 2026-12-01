@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 
 import { CiteprocWrapperFixture } from './fixtures/citeproc-wrapper-fixture';
+import { pickBestLocale } from '../cite/citeproc-wrapper';
 import acmSigProceedingsStyle from './fixtures/acm-sig-proceedings.xml';
 import droppedEntryStyle from './fixtures/dropped-entry-style.xml';
 
@@ -209,4 +210,40 @@ test('numeric style (ACM SIG Proceedings) -- number-only entry does not crash', 
 	const result = component.getByTestId('result');
 	await expect(result).toHaveAttribute('data-count', '1');
 	await expect(result).toContainText('csl-error');
+});
+
+test.describe('pickBestLocale', () => {
+	const supportedLocales = [
+		'bal-PK', 'brh-PK', 'de-AT', 'de-CH', 'de-DE', 'en-GB', 'en-US', 'eu', 'fr-CA', 'fr-FR',
+		'lij-IT', 'pt-BR', 'pt-PT', 'sr-Cyrl-RS', 'sr-Latn-RS', 'zh-CN', 'zh-TW',
+	];
+
+	const cases = [
+		['de-CH', 'de-CH', 'exact match'],
+		['en-gb', 'en-GB', 'exact match regardless of case'],
+		['sr-Latn-RS', 'sr-Latn-RS', 'exact match with a script subtag'],
+		['sr-Latn', 'sr-Latn-RS', 'matching script subtag'],
+		['sr-RS', 'sr-Cyrl-RS', 'first alphabetically when region alone does not decide'],
+		['pt', 'pt-PT', 'canonical locale for a bare language'],
+		['de-LI', 'de-DE', 'canonical locale for an unsupported region'],
+		['eu-ES', 'eu', 'only locale for the language'],
+		['brh', 'brh-PK', 'three-letter language subtag'],
+		['br-FR', 'en-US', 'fallback rather than a language that only shares a prefix (brh-PK)'],
+		['ba-RU', 'en-US', 'fallback rather than a language that only shares a prefix (bal-PK)'],
+		['li-NL', 'en-US', 'fallback rather than a language that only shares a prefix (lij-IT)'],
+	];
+
+	for (const [userLocale, expected, reason] of cases) {
+		test(`${userLocale} -> ${expected}: ${reason}`, () => {
+			expect(pickBestLocale(userLocale, supportedLocales)).toBe(expected);
+		});
+	}
+
+	test('tries user locales in order of preference', () => {
+		expect(pickBestLocale(['br-FR', 'fr-FR', 'en-GB'], supportedLocales)).toBe('fr-FR');
+	});
+
+	test('returns the given fallback when no user locale is supported', () => {
+		expect(pickBestLocale(['xx', 'yy-YY'], supportedLocales, 'en-GB')).toBe('en-GB');
+	});
 });

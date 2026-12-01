@@ -62,42 +62,31 @@ const syncRequestAsText = url => {
 	}
 };
 
-const normalizeLocaleName = locale => {
-	const localeSplit = locale.split('-');
-	return locale = localeSplit.length > 1 ?
-		`${localeSplit[0].toLowerCase()}-${localeSplit[1].toUpperCase()}` :
-		localeSplit[0].toLowerCase();
-}
+const toSubtags = locale => locale.toLowerCase().split('-');
 
+// Among supported locales with the same language subtag, prefers an exact match, then the most
+// script and region subtags in common, then the canonical `xx-XX` locale, then alphabetical order
 const pickBestLocale = (userLocales, supportedLocales, fallback = 'en-US') => {
 	if (!Array.isArray(userLocales)) {
 		userLocales = [userLocales];
 	}
 
-	for (let i = 0; i < userLocales.length; i++) {
-		const locale = normalizeLocaleName(userLocales[i]);
-		const langCode = locale.substr(0, 2);
-		const possibleLocales = supportedLocales.filter(supportedLocale => supportedLocale.substr(0, 2) === langCode);
-
-		if (possibleLocales.length === 1) {
-			return possibleLocales[0];
-		} else if (possibleLocales.length > 0) {
-			if (possibleLocales.includes(locale)) {
-				return locale;
-			}
-			const canonical = `${langCode}-${langCode.toUpperCase()}`;
-			if (possibleLocales.includes(canonical)) {
-				return canonical;
-			}
-
-			possibleLocales.sort();
-			return possibleLocales[0];
+	for (const userLocale of userLocales) {
+		const [language, ...subtags] = toSubtags(userLocale);
+		const candidates = supportedLocales.filter(locale => toSubtags(locale)[0] === language);
+		if (candidates.length === 0) {
+			continue;
 		}
 
-		const matchingLocale = supportedLocales.find(supportedLocale => supportedLocale.startsWith(locale));
-		if (matchingLocale) {
-			return matchingLocale;
+		const exactMatch = candidates.find(locale => locale.toLowerCase() === userLocale.toLowerCase());
+		if (exactMatch) {
+			return exactMatch;
 		}
+
+		const countSharedSubtags = locale => toSubtags(locale).slice(1).filter(subtag => subtags.includes(subtag)).length;
+		const mostShared = Math.max(...candidates.map(countSharedSubtags));
+		const bestMatches = candidates.filter(locale => countSharedSubtags(locale) === mostShared).sort();
+		return bestMatches.find(locale => locale.toLowerCase() === `${language}-${language}`) ?? bestMatches[0];
 	}
 	return fallback;
 }
@@ -575,4 +564,4 @@ CiteprocWrapper.setLocaleCache = (lang, xml) => {
 	localeCache[lang] = xml;
 };
 
-export { CiteprocWrapper }
+export { CiteprocWrapper, pickBestLocale }
