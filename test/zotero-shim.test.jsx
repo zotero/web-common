@@ -77,3 +77,51 @@ test('normalizes a POSIX-style locale (sv_SE) to a real sv-SE collator', async (
 	const svSE = await mount(<ZoteroShimFixture locale="sv_SE" sortInput={items} />);
 	await expect(svSE.getByTestId('result')).toHaveAttribute('data-sorted', JSON.stringify(['apple', 'banana', 'äpple']));
 });
+
+const getCSL = async component => {
+	const result = component.getByTestId('result');
+	await expect(result).toHaveAttribute('data-csl');
+	return JSON.parse(await result.getAttribute('data-csl'));
+};
+
+test('maps type-specific fields to CSL variables through their base fields', async ({ mount }) => {
+	const cslItems = [{
+		itemType: 'bookSection',
+		title: 'A Chapter',
+		bookTitle: 'The Book',
+		creators: [{ creatorType: 'author', firstName: 'Ann', lastName: 'Author' }],
+	}];
+	const component = await mount(<ZoteroShimFixture cslItems={cslItems} />);
+
+	expect(await getCSL(component)).toMatchObject([{
+		type: 'chapter',
+		title: 'A Chapter',
+		'container-title': 'The Book',
+		author: [{ family: 'Author', given: 'Ann' }],
+	}]);
+});
+
+// Item types, fields and creator types come from the schema passed to configureZoteroShim
+test('converts an item type that only the given schema defines', async ({ mount }) => {
+	const extraItemType = {
+		itemType: 'workshopTalk',
+		cslType: 'speech',
+		fields: [{ field: 'title' }, { field: 'workshopName', baseField: 'publicationTitle' }],
+		creatorTypes: [{ creatorType: 'speaker', primary: true }],
+	};
+	const cslItems = [{
+		itemType: 'workshopTalk',
+		title: 'A Talk',
+		workshopName: 'The Workshop',
+		creators: [{ creatorType: 'speaker', firstName: 'Pat', lastName: 'Speaker' }],
+	}];
+	const component = await mount(<ZoteroShimFixture extraItemType={extraItemType} cslItems={cslItems} />);
+
+	// `speaker` has no CSL mapping, so it is cited as the author because it is the primary creator type
+	expect(await getCSL(component)).toMatchObject([{
+		type: 'speech',
+		title: 'A Talk',
+		'container-title': 'The Workshop',
+		author: [{ family: 'Speaker', given: 'Pat' }],
+	}]);
+});

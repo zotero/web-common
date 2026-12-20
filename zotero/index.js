@@ -2,12 +2,12 @@
 import Utilities_Item from '../modules/zotero-utilities/utilities_item.js';
 import Schema from '../modules/zotero-utilities/schema.js';
 import CachedTypes from '../modules/zotero-utilities/cachedTypes.js';
-import ZOTERO_TYPE_SCHEMA from '../modules/zotero-utilities/resource/zoteroTypeSchemaData.js';
 import Utilities_Date from '../modules/zotero-utilities/date.js';
 import Utilities from '../modules/zotero-utilities/utilities.js';
 import dateFormats from '../modules/zotero-utilities/resource/dateFormats.json';
 
 import { normalizeLocale } from '../utils/locale.js';
+import { getTypeSchema } from './type-schema.js';
 
 let Zotero = null;
 
@@ -19,6 +19,9 @@ const getZotero = () => {
 }
 
 const configureZoteroShim = (schema, intl) => {
+	if (typeof schema === 'string') {
+		schema = JSON.parse(schema);
+	}
 	const collatorOptions = { numeric: true, sensitivity: 'base' };
 	let locale = normalizeLocale(intl.locale);
 	let collator;
@@ -56,7 +59,7 @@ const configureZoteroShim = (schema, intl) => {
 		}
 	}
 	Zotero.Schema.init(schema);
-	Zotero.setTypeSchema(ZOTERO_TYPE_SCHEMA);
+	Zotero.setTypeSchema(getTypeSchema(schema, locale));
 	Zotero.Date.init(dateFormats);
 	Zotero.localeCompare = collator.compare;
 	return Zotero;
